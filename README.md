@@ -49,7 +49,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **用户提问** | `找到那个项目的更新了吗？` | `找到那个项目的更新了吗？` |
 | **Planner 参考** | `根据目前检索结果，建议向用户说明项目已发布 v2.4，并指引用户查阅发布说明。`（置于聊天历史之后，触发近因效应） | 工具参数说明要求仅列要点，如 `版本：v2.4`、`意图：告知更新`、`链接：https://example.org/releases/v2.4`（移至聊天历史之前） |
-| **工具上下文** | 原始工具输出不进入 Replier 的聊天历史，事实完全依赖 Planner 转述 | 在聊天历史前注入当前 Planner 上下文中最近 4 条非 `reply` 工具结果，保留执行状态与截断标记 |
+| **工具上下文** | 原始工具输出不进入 Replier 的聊天历史，事实完全依赖 Planner 转述 | 在聊天历史前注入当前 Planner 上下文中最近 4 条有效工具结果，保留执行状态与截断标记 |
 | **群聊回复示意** | `目前该项目已经发布了 v2.4 版本；你可以前往发布说明查阅具体更新内容。`（浓烈的“A言gent语”） | `找到了，已经更新到 v2.4 啦，更新内容在这：https://example.org/releases/v2.4` |
 
 **机制说明**：修改工具参数说明能引导 Planner 输出分点要点，但无法绝对阻止模型写出长句。即便 Planner 仍交来带着“A言gent语”的完整草稿，插件也会将其前置到聊天历史之前，并通过系统规则要求 Replier“只提取事实与意图，用自己的口吻重述”。
@@ -69,19 +69,19 @@ flowchart TD
 
 ### 环境要求
 
-- **MaiBot**：`1.2.0–1.3.19`
-- **maibot-plugin-sdk**：`2.7.1–2.21.0`（同时需满足当前 MaiBot 版本自身的依赖要求）
+- **MaiBot**：`1.2.0–1.5.0`
+- **maibot-plugin-sdk**：`2.7.1–2.24.0`（同时需满足当前 MaiBot 版本自身的依赖要求）
 - **Context Item Schema**：`v1`
 
 **版本兼容性说明**：
-- **已验证范围**：已在 MaiBot `1.3.19` + SDK `2.20.0` 下完成宿主集成测试；对 `1.2.0–1.3.19` 范围内的 26 个 MaiBot 正式版本核对了 Hook 契约，并在隔离测试夹具中执行其原生提示词构建函数，验证常规文本聊天的参考前移行为；同时在 16 个已发布 SDK 版本上全量通过了 7 项单元测试（注：这不代表所有宿主与 SDK 排列组合均经过完整线上部署测试，多模态与复古模板路径亦未逐版本覆盖）。
-- **版本边界依据**：MaiBot `1.1.x` 使用旧版 `messages` 载荷，与本插件不兼容；自 [`1.2.0`](https://github.com/Mai-with-u/MaiBot/tree/1.2.0) 起引入所需的 Context Item v1 与 `reply_reference` 链路（插件同时兼容了 `1.3.1–1.3.3` 将回复原因与参考合并的旧格式）。当前上限以已核对的 [`MaiBot 1.3.19`](https://github.com/Mai-with-u/MaiBot/releases/tag/v1.3.19) 与 [`SDK 2.21.0`](https://github.com/Mai-with-u/maibot-plugin-sdk/blob/v2.21.0/CHANGELOG.md) 正式版为界，不对尚未发布的未来版本作兼容承诺。
+- **已验证范围**：已在 MaiBot `1.3.19` + SDK `2.20.0` 和 MaiBot `1.5.0` + SDK `2.24.0` 下完成宿主集成测试；对 `1.2.0–1.3.19` 范围内的 26 个 MaiBot 正式版本核对了 Hook 契约，并在隔离测试夹具中执行其原生提示词构建函数，验证常规文本聊天的参考前移行为；同时在 16 个已发布 SDK 版本上全量通过了 7 项单元测试（注：这不代表所有宿主与 SDK 排列组合均经过完整线上部署测试，多模态与复古模板路径亦未逐版本覆盖）。
+- **版本边界依据**：MaiBot `1.1.x` 使用旧版 `messages` 载荷，与本插件不兼容；自 [`1.2.0`](https://github.com/Mai-with-u/MaiBot/tree/1.2.0) 起引入所需的 Context Item v1 与 `reply_reference` 链路（插件同时兼容了 `1.3.1–1.3.3` 将回复原因与参考合并的旧格式）。当前上限以已核对的 [`MaiBot 1.5.0`](https://github.com/Mai-with-u/MaiBot/releases/tag/v1.5.0) 与 [`SDK 2.24.0`](https://github.com/Mai-with-u/maibot-plugin-sdk/blob/v2.24.0/CHANGELOG.md) 正式版为界，不对尚未发布的未来版本作兼容承诺。
 
 ### 安装步骤
 
 1. 将本仓库目录放入 MaiBot 实例的 `plugins/reply_integrity/`。
 2. 在插件管理器中加载或重载 **Reply Integrity**（插件固定 ID 为 `github.zerlight.reply-integrity`）。
-3. 查看运行日志，确认出现 `Reply Integrity 1.3.2 hooks active`。
+3. 查看运行日志，确认出现 `Reply Integrity 1.4.0 hooks active`。
 
 ### 推荐搭配：关闭宿主“回复后处理”总开关
 
@@ -108,8 +108,8 @@ enable_response_post_process = false
 | :--- | :--- | :--- |
 | `inject_tool_facts` | `true` | 是否捕获当前 Planner 上下文可见的最近工具结果并注入给 Replier。 |
 | `separate_reply_style` | `true` | 是否改写 Planner 参数说明、前置后台参考并追加末尾口语提示。 |
-| `force_reply_reason` | `false` | 仅在 `separate_reply_style = true` 时生效：已有非空 `reply_reference` 时仍额外注入非空 `reply_reason`，可能增加复述后台正文的风险。 |
-| `max_results` | `4` | 每个会话注入的最近工具结果条数（范围 **1–16**，不含 `reply` 工具回执）。 |
+| `force_reply_reason` | `false` | 仅在 `separate_reply_style = true` 时生效：已有非空回复参考 时仍额外注入非空 `reply_reason`，可能增加复述后台正文的风险。 |
+| `max_results` | `4` | 每个会话注入的最近工具结果条数（范围 **1–16**，不含 `reply`、`wait`、`tool_search`）。 |
 | `max_result_chars` | `12000` | 单条工具结果的字符上限（范围 **1–48,000**），超出部分自动截断并附带标记。 |
 
 `inject_tool_facts` 与 `separate_reply_style` 两个核心开关完全独立，可按需单独启用；`enabled` 控制插件整体启停，`config_version` 由 SDK 自动维护。配置文件保存在插件目录的 `config.toml` 中。每次修改配置会自动清空现有工具结果缓存，并在下一次 Planner 请求时按新上限重新捕获（调高数量或字符上限会相应增加提示词体积、Token 消耗与内存占用）。
@@ -120,11 +120,13 @@ enable_response_post_process = false
 
 | Hook 名称 | 阶段与职责 |
 | :--- | :--- |
-| `maisaka.planner.before_request` | 按配置捕获当前上下文中最近的工具结果（不含 `reply`）；开启文风隔离时，重写 `reply` 工具中 `reply_reference` 参数的 Schema 说明，要求仅填关键词、要点与核心事实。 |
+| `maisaka.planner.before_request` | 按配置捕获当前上下文中最近的工具结果（跳过 `reply`、`wait`、`tool_search`）；开启文风隔离时，按宿主版本改写 `reply` 的参考参数说明，要求仅填关键词、要点与核心事实。 |
 | `maisaka.replyer.before_request` | 将原始参考与回复原因暂存至当次调用的内部字段，并用一次性标记替换原字段，防止宿主在聊天历史末尾重复拼接后台草稿；重试时自动复用同一记录。 |
 | `maisaka.replyer.before_model_request` | 清理临时标记，将 `<planner_instruction_and_facts>` 数据块插入在系统规则之后、聊天历史之前；若为常规聊天请求，还在上下文末尾追加简短口语提示。 |
 
-默认优先使用非空的 `reply_reference`，仅在它为空时沿用宿主的 `reply_reason` 回退。开启 `force_reply_reason` 后，在文风隔离生效时额外注入非空正文；参考为空时仍只保留一次回退内容，宿主未提供正文时不会凭空补充。若 Planner 将推理过程或完整草稿写进 `reply_reference` 本身，插件无法可靠区分并自动删去，仍需检查该字段及回复模型的实际表现。
+MaiBot 1.4.4 起使用 `chat_anlyze` 传递对话分析，1.5.0 另有 `reply_intent` 表示回复意图。插件按宿主提供的字段读取，将两项一起作为下文所说的回复参考。较早版本使用 `reply_reference`。
+
+默认优先使用非空的回复参考，仅在它为空时沿用宿主的 `reply_reason` 回退。开启 `force_reply_reason` 后，在文风隔离生效时额外注入非空正文；参考为空时仍只保留一次回退内容，宿主未提供正文时不会凭空补充。若 Planner 将推理过程或完整草稿写进参考字段本身，插件无法可靠区分并自动删去，仍需检查该字段及回复模型的实际表现。
 
 ### 2. 上下文排布对比（消除近因效应）
 
@@ -170,6 +172,11 @@ python -m pytest -q tests
 *所有测试均使用合成数据，不会发起真实模型调用或向外发送消息。*
 
 ## 更新记录
+
+### 1.4.0
+
+- 先过滤 `reply`、`wait` 和 `tool_search`，再取最近的工具结果。等待回执和工具目录不再挤掉搜索、记忆查询或原文回读的结果。Planner 仍能看到完整的工具记录。
+- 兼容 MaiBot 1.4.4 起的 `chat_anlyze` 和 1.5.0 的 `reply_intent`，保留旧版 `reply_reference` 支持。SDK 支持上限更新至 2.24.0。
 
 ### 1.3.2
 

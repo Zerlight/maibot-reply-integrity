@@ -49,7 +49,7 @@ flowchart TD
 | :--- | :--- | :--- |
 | **User question** | *"Did you find the project's update?"* | *"Did you find the project's update?"* |
 | **Planner reference** | *"Based on current findings, inform the user that version 2.4 has been released and direct them to the release notes."* (Appended **after** chat history, triggering recency bias) | Tool schema requests brief notes only, e.g., `Version: v2.4`, `Goal: share update`, `Link: https://example.org/releases/v2.4` (Moved **before** chat history) |
-| **Tool context** | Raw tool outputs are excluded from the Replier's chat history; the Replier relies entirely on the Planner's summary. | Up to 4 recent non-`reply` tool outputs from the active Planner context are injected before chat history, preserving status and truncation flags. |
+| **Tool context** | Raw tool outputs are excluded from the Replier's chat history; the Replier relies entirely on the Planner's summary. | Up to 4 recent tool observations from the active Planner context are injected before chat history, preserving status and truncation flags. |
 | **Illustrative reply** | *"The project has currently released version 2.4; you may consult the release notes for further details."* (Classic "Agent-speak") | *"Found it! It's on v2.4 now. Here's what changed: https://example.org/releases/v2.4"* |
 
 **How it helps:** Updating the tool parameter description nudges the Planner to write concise points, though prompts cannot deterministically prevent every full-sentence draft. Even when the Planner still writes a polished paragraph of "Agent-speak," the plugin moves it ahead of chat history and instructs the Replier to extract only the facts and intent while speaking in its own voice.
@@ -69,19 +69,19 @@ Asynchronous MCP searches require distinguishing between a request that is still
 
 ### Requirements
 
-- **MaiBot**: `1.2.0–1.3.19`
-- **maibot-plugin-sdk**: `2.7.1–2.21.0` (subject to your MaiBot version's own dependency requirements)
+- **MaiBot**: `1.2.0–1.5.0`
+- **maibot-plugin-sdk**: `2.7.1–2.24.0` (subject to your MaiBot version's own dependency requirements)
 - **Context Item Schema**: `v1`
 
 **Compatibility & Verification Notes:**
-- **Verified coverage**: Full Host integration has been verified on MaiBot `1.3.19` with SDK `2.20.0`. Across all 26 MaiBot releases in the `1.2.0–1.3.19` range, hook contracts were verified and each release's original prompt-building function was executed in isolated test fixtures to confirm reference relocation in standard text chat. All 16 published SDK versions in range pass the 7-test unit suite. *(Note: This does not imply full end-to-end deployment testing across every possible Host/SDK permutation, nor were multimodal and retro-template paths tested per release.)*
-- **Version boundaries**: MaiBot `1.1.x` uses the legacy `messages` payload and is incompatible. [`MaiBot 1.2.0`](https://github.com/Mai-with-u/MaiBot/tree/1.2.0) introduced the required Context Item v1 and `reply_reference` pipeline (and the plugin explicitly handles the combined reason/reference format used in `1.3.1–1.3.3`). Upper bounds reflect the latest verified stable releases—[`MaiBot 1.3.19`](https://github.com/Mai-with-u/MaiBot/releases/tag/v1.3.19) and [`SDK 2.21.0`](https://github.com/Mai-with-u/maibot-plugin-sdk/blob/v2.21.0/CHANGELOG.md)—rather than a guarantee for unreleased versions.
+- **Verified coverage**: Full Host integration has been verified on MaiBot `1.3.19` with SDK `2.20.0` and MaiBot `1.5.0` with SDK `2.24.0`. Across all 26 MaiBot releases in the `1.2.0–1.3.19` range, hook contracts were verified and each release's original prompt-building function was executed in isolated test fixtures to confirm reference relocation in standard text chat. All 16 SDK versions tested through `2.21.0` pass the 7-test unit suite. *(Note: This does not imply full end-to-end deployment testing across every possible Host/SDK permutation, nor were multimodal and retro-template paths tested per release.)*
+- **Version boundaries**: MaiBot `1.1.x` uses the legacy `messages` payload and is incompatible. [`MaiBot 1.2.0`](https://github.com/Mai-with-u/MaiBot/tree/1.2.0) introduced the required Context Item v1 and `reply_reference` pipeline (and the plugin explicitly handles the combined reason/reference format used in `1.3.1–1.3.3`). Upper bounds reflect the latest verified stable releases—[`MaiBot 1.5.0`](https://github.com/Mai-with-u/MaiBot/releases/tag/v1.5.0) and [`SDK 2.24.0`](https://github.com/Mai-with-u/maibot-plugin-sdk/blob/v2.24.0/CHANGELOG.md)—rather than a guarantee for unreleased versions.
 
 ### Setup Steps
 
 1. Copy this directory into your MaiBot instance at `plugins/reply_integrity/`.
 2. Load or reload **Reply Integrity** in the plugin manager (plugin ID: `github.zerlight.reply-integrity`).
-3. Check the logs for `Reply Integrity 1.3.2 hooks active`.
+3. Check the logs for `Reply Integrity 1.4.0 hooks active`.
 
 ### Recommended: Disable Host Response Post-Processing
 
@@ -107,9 +107,9 @@ Select **Reply Integrity** on MaiBot WebUI's plugin configuration page. The SDK 
 | Setting in `[plugin]` | Default | Description |
 | :--- | :--- | :--- |
 | `inject_tool_facts` | `true` | Capture recent tool outputs visible to the current Planner request and inject them into the Replier context. |
-| `separate_reply_style` | `true` | Rewrite the Planner's `reply_reference` schema description, relocate notes before chat history, and append a conversational cue. |
-| `force_reply_reason` | `false` | Requires `separate_reply_style = true`: also inject a nonempty `reply_reason` when `reply_reference` is nonempty. May increase copying of background notes. |
-| `max_results` | `4` | Number of recent tool outputs per session (**1–16**, excluding `reply` tool receipts). |
+| `separate_reply_style` | `true` | Rewrite the Planner's guidance field descriptions, relocate notes before chat history, and append a conversational cue. |
+| `force_reply_reason` | `false` | Requires `separate_reply_style = true`: also inject a nonempty `reply_reason` when reply guidance is present. May increase copying of background notes. |
+| `max_results` | `4` | Number of recent tool outputs per session (**1–16**, excluding `reply`, `wait`, and `tool_search`). |
 | `max_result_chars` | `12000` | Maximum characters per tool output (**1–48,000**); longer outputs are truncated and flagged. |
 
 `inject_tool_facts` and `separate_reply_style` operate independently, while `enabled` toggles the entire plugin and `config_version` is managed by the SDK. Settings are persisted in `config.toml` inside the plugin directory. Saving configuration changes clears the in-memory tool cache so the next Planner request captures outputs under the updated limits (raising count or character limits increases prompt size, token usage, and memory footprint).
@@ -120,11 +120,13 @@ Select **Reply Integrity** on MaiBot WebUI's plugin configuration page. The SDK 
 
 | Public Hook | Stage & Responsibility |
 | :--- | :--- |
-| `maisaka.planner.before_request` | Captures recent non-`reply` tool outputs from the active context (when enabled) and rewrites the `reply_reference` parameter description on the `reply` tool to ask for concise bullet points and core facts. |
+| `maisaka.planner.before_request` | Captures recent tool observations from the active context (skipping `reply`, `wait`, and `tool_search` when enabled) and rewrites the available guidance parameter descriptions on the `reply` tool to ask for concise bullet points and core facts. |
 | `maisaka.replyer.before_request` | Stashes the original reference and reason in an internal per-call field and swaps in a one-time marker so the Host does not append the raw draft after chat history (preserving retry idempotency). |
 | `maisaka.replyer.before_model_request` | Strips the temporary marker, inserts the `<planner_instruction_and_facts>` block after system rules and before chat history, and appends a brief conversational cue at the end of normal chat requests. |
 
-By default, reply guidance uses a nonempty `reply_reference` first and falls back to `reply_reason` only when it is empty, following the Host's precedence. With style separation active, `force_reply_reason` additionally includes the nonempty body. An empty reference still produces only one fallback copy, and the plugin cannot supply a body the Host did not provide. If the Planner puts reasoning or a complete draft inside `reply_reference` itself, the plugin cannot reliably identify and remove it; inspect that field and the Replier's actual output.
+From MaiBot 1.4.4, `chat_anlyze` carries the conversation analysis. Version 1.5.0 adds `reply_intent` for the reply goal. The plugin treats the available fields together as reply guidance. Older versions use `reply_reference`.
+
+By default, reply guidance uses nonempty guidance first and falls back to `reply_reason` only when it is empty, following the Host's precedence. With style separation active, `force_reply_reason` additionally includes the nonempty body. An empty reference still produces only one fallback copy, and the plugin cannot supply a body the Host did not provide. If the Planner puts reasoning or a complete draft inside a guidance field, the plugin cannot reliably identify and remove it; inspect that field and the Replier's actual output.
 
 ### 2. Context Layout Comparison (Neutralizing Recency Bias)
 
@@ -170,6 +172,11 @@ python -m pytest -q tests
 *All tests use synthetic fixtures and never invoke external models or send live messages.*
 
 ## Changelog
+
+### 1.4.0
+
+- Filter out `reply`, `wait`, and `tool_search` before applying the result limit. Wait receipts and tool catalogs no longer displace search results, memory lookups, or retrieved source text. The Planner still sees the full tool history.
+- Support `chat_anlyze` in MaiBot 1.4.4 and later and `reply_intent` in 1.5.0 while retaining `reply_reference` on older hosts. The supported SDK range now extends through 2.24.0.
 
 ### 1.3.2
 

@@ -30,6 +30,11 @@ REFERENCE_DESCRIPTION = (
     "工具调用、重试、停止与调度由 Planner 自行处理，不要向回复器下达执行或禁止执行工具的指令。"
     "只有对回答有用时才提供执行状态及其依据；计划、禁令或缺少记录不等于已执行、未执行或已保存。"
 )
+GUIDANCE_DESCRIPTIONS = {
+    "reply_reference": REFERENCE_DESCRIPTION,
+    "chat_anlyze": "用简短要点概括对话局面和已查证的事实，保留必要的名称、数字、链接与不确定性。不要代写回复或下达工具指令。",
+    "reply_intent": "用关键词说明这次要表达的意图，具体措辞由回复器决定。不要写成可直接发送的台词。",
+}
 STYLE_POLICY = (
     "Planner notes specify facts and the conversational goal, not the wording or voice. "
     "Rephrase them in your own everyday voice, following the persona and real conversation. "
@@ -44,13 +49,15 @@ NOTES_REMINDER = (
 CHAT_CUE = "接着刚才的话自然聊，按你自己的口吻直接说；别复述后台记录，也别把它当成台词。"
 NOTES_KEY = "_reply_integrity_notes"
 MAX_SESSIONS = 64
+# Control receipts and tool definitions must not displace actual observations.
+NON_FACT_TOOLS = {"reply", "wait", "tool_search"}
 
 
 class ReplySettings(PluginConfigBase):
     __ui_label__ = "回复完整性"
     __ui_i18n__ = {"en_US": {"title": "Reply Integrity"}}
 
-    config_version: str = Field(default="1.3.2", description="配置版本", json_schema_extra={"hidden": True})
+    config_version: str = Field(default="1.4.0", description="配置版本", json_schema_extra={"hidden": True})
     enabled: bool = Field(default=True, description="启用插件", json_schema_extra={
         "label": "启用插件", "i18n": {"en_US": {"label": "Enable plugin"}},
     })
@@ -111,7 +118,7 @@ class ReplyIntegrityPlugin(MaiBotPlugin):
         self._facts: OrderedDict[str, list[dict]] = OrderedDict()
 
     async def on_load(self) -> None:
-        self.ctx.logger.info("Reply Integrity 1.3.2 hooks active")
+        self.ctx.logger.info("Reply Integrity 1.4.0 hooks active")
 
     async def on_unload(self) -> None:
         self._facts.clear()
@@ -134,7 +141,7 @@ class ReplyIntegrityPlugin(MaiBotPlugin):
             raise ValueError("A session ID is required")
         facts = []
         for item in reversed(items) if settings.inject_tool_facts else ():
-            if item.get("item_type") != "FunctionCallOutputItem" or item.get("tool_name") == "reply":
+            if item.get("item_type") != "FunctionCallOutputItem" or item.get("tool_name") in NON_FACT_TOOLS:
                 continue
             output = item.get("output")
             if not isinstance(output, str):
@@ -154,7 +161,10 @@ class ReplyIntegrityPlugin(MaiBotPlugin):
         for definition in definitions:
             function = definition.get("function", {})
             if settings.separate_reply_style and function.get("name") == "reply":
-                function["parameters"]["properties"]["reply_reference"]["description"] = REFERENCE_DESCRIPTION
+                properties = function["parameters"]["properties"]
+                for key, description in GUIDANCE_DESCRIPTIONS.items():
+                    if key in properties:
+                        properties[key]["description"] = description
         return {"action": "continue", "modified_kwargs": {
             **kwargs, "items": items, "item_schema_version": item_schema_version,
             "session_id": session_id, "tool_definitions": definitions,
@@ -166,15 +176,24 @@ class ReplyIntegrityPlugin(MaiBotPlugin):
         if not self.config.plugin.separate_reply_style or kwargs.get("request_type", "maisaka.replyer") != "maisaka.replyer":
             return {"action": "continue"}
         args = deepcopy(reply_tool_args or {})
-        reference = args.get("reply_reference", "")
-        if not isinstance(reference, str) or not isinstance(reply_reason, str):
+        # MaiBot 1.4.4 replaced reply_reference with chat_anlyze. Newer hosts also pass reply_intent.
+        split = "chat_anlyze" in args or "reply_intent" in args
+        field = "chat_anlyze" if split else "reply_reference"
+        reference = args.get(field, "")
+        intent = args.get("reply_intent", "")
+        if not all(isinstance(value, str) for value in (reference, intent, reply_reason)):
             raise ValueError("Planner guidance must be text")
         notes = read_notes(args)
-        if notes is None or reference != notes["marker"]:
+        # An empty analysis omits the entire section in newer templates. A nonempty
+        # reason needs a marker to prevent the Host from falling back to that body.
+        omit_section = split and not reply_reason.strip()
+        if notes is None or reference != ("" if omit_section else notes["marker"]) or intent:
+            if intent.strip():
+                reference = f"{reference.strip()}\n回复意图：{intent.strip()}".strip()
             notes = {"reference": reference, "reason": reply_reason, "marker": f"reply-integrity:{uuid4().hex}"}
             args[NOTES_KEY] = notes
-        # An empty reference makes the Host fall back to reply_reason; remove this marker after rendering instead.
-        args["reply_reference"] = notes["marker"]
+        args[field] = "" if omit_section else notes["marker"]
+        args.pop("reply_intent", None)
         return {"action": "continue", "modified_kwargs": {
             **kwargs, "reply_tool_args": args, "reply_reason": reply_reason,
         }}
@@ -206,7 +225,10 @@ class ReplyIntegrityPlugin(MaiBotPlugin):
         reminder = f"\n{NOTES_REMINDER}" if is_chat else ""
         block = f"<planner_instruction_and_facts>\n{payload}{reminder}\n</planner_instruction_and_facts>"
         updated = deepcopy(items)
-        if notes:
+        if notes and args.get("chat_anlyze") == "" and not reason.strip():
+            if not settings.separate_reply_style and instruction:
+                updated.append(text_item("UserMessageItem", instruction))
+        elif notes:
             cleaned = []
             for item in updated:
                 had_marker = False

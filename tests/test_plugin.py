@@ -88,7 +88,7 @@ async def test_notes_are_before_history_and_retries_preserve_facts_without_mutat
     config = plugin.get_default_config()
     config["plugin"].update(inject_tool_facts=False, separate_reply_style=False)
     plugin.set_plugin_config(config)
-    await plugin.on_config_update("self", config, "1.3.2")
+    await plugin.on_config_update("self", config, "1.4.0")
     result = await plugin.inject_planner_facts(items, 1, "chat", prepared["reply_tool_args"], "Legacy reason")
     restored = result["modified_kwargs"]["items"]
     assert restored[:3] == items[:3] and restored[-1] == items[-1]
@@ -163,7 +163,7 @@ async def test_settings_schema_validation_and_live_limits(plugin):
     }}
     migrated = rebuild_plugin_config_data(plugin.get_default_config(), legacy)
     expected = {key: value for key, value in legacy["plugin"].items() if key != "bypass_post_processing"}
-    expected.update(config_version="1.3.2", force_reply_reason=False)
+    expected.update(config_version="1.4.0", force_reply_reason=False)
     assert ReplyConfig.model_validate(migrated).model_dump()["plugin"] == expected
     for key, default, maximum in (("max_results", 4, 16), ("max_result_chars", 12000, 48000)):
         assert (fields[key]["default"], fields[key]["min"], fields[key]["max"]) == (default, 1, maximum)
@@ -174,13 +174,18 @@ async def test_settings_schema_validation_and_live_limits(plugin):
     config = plugin.get_default_config()
     config["plugin"].update(max_results=2, max_result_chars=5)
     plugin.set_plugin_config(config)
-    await plugin.on_config_update("self", config, "1.3.2")
+    await plugin.on_config_update("self", config, "1.4.0")
     assert not plugin._facts
-    await plugin.capture_tool_facts([tool_result("older"), tool_result("newest1"), tool_result("newest2")], 1, "chat")
-    assert [f["content"] for f in plugin._facts["chat"]] == ["newes", "newes"]
+    await plugin.capture_tool_facts([
+        tool_result("older"), tool_result("source", "web_search"),
+        tool_result("record", "read_tool_result"), tool_result("catalog", "tool_search"),
+        tool_result("receipt", "reply"), tool_result("timer", "wait"),
+    ], 1, "chat")
+    assert [f["content"] for f in plugin._facts["chat"]] == ["sourc", "recor"]
     assert all(f["truncated"] for f in plugin._facts["chat"])
     result = await plugin.inject_planner_facts([], 1, "chat")
-    assert '"content": "newes"' in text(result["modified_kwargs"]["items"][1])
+    block = text(result["modified_kwargs"]["items"][1])
+    assert '"content": "sourc"' in block and '"content": "recor"' in block
 
 
 @pytest.mark.asyncio
@@ -193,7 +198,7 @@ async def test_feature_switches_are_independent(plugin):
         config = plugin.get_default_config()
         config["plugin"].update(inject_tool_facts=facts, separate_reply_style=style, force_reply_reason=force)
         plugin.set_plugin_config(config)
-        await plugin.on_config_update("self", config, "1.3.2")
+        await plugin.on_config_update("self", config, "1.4.0")
         captured = await plugin.capture_tool_facts([tool_result("unique-fact")], 1, "chat", definitions)
         visible = captured.get("modified_kwargs", {}).get("tool_definitions", definitions)
         description = visible[0]["function"]["parameters"]["properties"]["reply_reference"]["description"]
